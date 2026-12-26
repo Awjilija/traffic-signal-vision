@@ -1,0 +1,10 @@
+traffic/
+*.pt
+__pycache__/
+config/
+.venv/
+*.aux
+*.log
+*.out
+*.synctex.gz
+
