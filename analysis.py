@@ -90,13 +90,35 @@ def main():
            for name,n in [("p10",a),("p25",b),("mix",(a+b)/2)]]
     write("zone.csv","rule mae_count mae_s",close)
     print("zone",len(near),sum(near_ref),close)
-    dynamic=[]
-    for step in (40,10,5):
-        row=[step]
-        for n in [ref,high,rules["p14"],mix]:
-            row.append(mean([mean(abs(x-y)) for x,y in zip(sequence(green(n),step),sequence(target,40))]))
-        dynamic.append(row)
+    # Select the two parameters using only within-train pairs. Keep them
+    # fixed for both populations and for all limits on the cycle-to-cycle step.
+    t_best=min(scan,key=lambda row:row[1])[0]
+    w_best=min(weights,key=lambda row:row[1])[0]
+    chosen=rules[f"p{round(100*t_best)}"]
+    weighted=high+w_best*(low-high)
+    label=np.where(train[i]&train[j],"train",np.where(~train[i]&~train[j],"test","cross"))
+    regime=np.where(target==30,"equal",np.where(abs(target-30)==20,"bound","inside"))
+    timings=np.column_stack([target,green(high),green(mix),green(chosen),green(weighted)])
+    # Rounding is for display only. All metrics below use full precision.
+    write("pairs.csv","i j split regime ref_i ref_j g_ref g_p25 g_w50 g_tuned_threshold g_tuned_weight",
+          ([a,b,label[k],regime[k],int(ref[a]),int(ref[b]),*[f"{v:.6f}" for v in timings[k]]]
+           for k,(a,b) in enumerate(zip(i,j))))
+    def cycles(mask,counts):
+        for step in (40,10,5):
+            row=[step]
+            for n in counts:
+                actual=sequence(green(n[mask]),step)
+                desired=sequence(green(ref[mask]),40)
+                row.append(mean([mean(abs(x-y)) for x,y in zip(actual,desired)]))
+            yield row
+    all_records=np.ones(len(ref),dtype=bool)
+    dynamic=list(cycles(all_records,[ref,high,rules["p14"],mix]))
     write("cycles.csv","step reference p25 p14 mix",dynamic)
+    comparison=[]
+    for group,mask in [("all",all_records),("test",~train)]:
+        for row in cycles(mask,[ref,high,chosen,weighted]):
+            comparison.append([group,len(green(ref[mask])),t_best,w_best,*row])
+    write("cycles_control.csv","group pairs threshold weight step reference p25 tuned_threshold tuned_weight",comparison)
     print("cycles",dynamic)
     print("main",metrics(green(high)),metrics(green(mix)))
     print("reference",sum(ref),"duplicate",repeated,"wins",sum(delta<-1e-8))
